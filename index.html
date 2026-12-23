@@ -464,8 +464,17 @@ function steps(m) {
 
 // ---------- shared loader: base64 text of a gzipped binary ----------
 async function loadB64(url, onProgress) {
-  const res = await fetch(url), total = +res.headers.get('Content-Length') || 0, rd = res.body.getReader(), parts = []; let got = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (onProgress) onProgress(got, total); }
+  let parts, got;
+  for (let go = 0; ; go++) {   // a download that stops arriving (no bytes for 8 s) or fails is started again, up to 4 times in all
+    const ac = new AbortController(); let dog; const pat = () => { clearTimeout(dog); dog = setTimeout(() => ac.abort(), 8000); };
+    parts = []; got = 0; pat();
+    try {
+      const res = await fetch(go ? `${url}?try=${go}` : url, { signal: ac.signal }); if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      const total = res.headers.get('Content-Encoding') ? 0 : +res.headers.get('Content-Length') || 0, rd = res.body.getReader();   // sent compressed, the length is not the size being counted
+      for (;;) { const { done, value } = await rd.read(); if (done) break; pat(); parts.push(value); got += value.length; if (onProgress) onProgress(got, total); }
+      clearTimeout(dog); break;
+    } catch (e) { clearTimeout(dog); if (go >= 3) throw e; await new Promise(r => setTimeout(r, 500 * (go + 1))); }
+  }
   const all = new Uint8Array(got); let o = 0; for (const p of parts) { all.set(p, o); o += p.length; }
   const bin = atob(new TextDecoder().decode(all)), gz = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) gz[i] = bin.charCodeAt(i);

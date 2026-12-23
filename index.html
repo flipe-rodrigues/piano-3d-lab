@@ -500,11 +500,11 @@ function steps(m) {
     ['done', 'Pressing finger', 'Named from the first 160 ms of each note. Repeats by the same hand agree on 88% of fingers, so some are still wrong'],
     ['done', 'Figures', 'Repeated runs of notes found, lined up in 3D, in both cameras and in sound, and compared as movements: same keys, another octave, the other hand'],
     ['done', 'Whole-hour sound', 'All 62 minutes transcribed. Several passages return, mostly within blocks of a few minutes. Some notes sound while nobody touches the keys; the tracked hands will tell those apart'],
-    ['done', 'Second test', 'Minutes 47–49 through the same steps: cameras, sync and fingers on keys hold late in the hour. The face blur does not yet, so nothing from there is shown'],
-    ['later', 'Face blur, late in the hour', 'Cover the frames where the face finders disagree, before any more video is shown'],
+    ['done', 'Second test', 'Minutes 47–49 through the same steps: cameras, sync and fingers on keys hold late in the hour'],
+    ['done', 'Face blur, harder frames', 'Where the face finders disagree, more circles are added until every point is covered. Tested on minutes 47–49'],
     ['later', 'Finger labels', 'About a hundred notes labelled by eye, to score the pressing finger and correct it'],
     ['later', 'Tap labels', 'Short clips of the free hand on the thigh, labelled tap or no tap'],
-    ['later', 'Whole-hour tracking', 'Keypoints, 3D fit and face blur over all 62 minutes'],
+    ['next', 'Whole-hour tracking', 'Keypoints for all 62 minutes from both cameras; then the 3D fit and the notes, piece by piece'],
     ['later', 'The questions', 'Do repeats grow more alike with practice, and does it carry over to other octaves and the other hand? Does the tapping keep the beat or echo the playing hand?']];
   $('steps').innerHTML = S.map(([c, a, b]) => `<li><i class="${c}">${c === 'done' ? 'Done' : c === 'next' ? 'Running now' : 'Next'}</i><span><b>${a}.</b> ${b}</span></li>`).join('');
 }

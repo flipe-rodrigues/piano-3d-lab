@@ -143,10 +143,10 @@ figure .zv{position:absolute;inset:0;transform-origin:0 0}
 <span id="moSum"></span></div></div>
 <div class="mo-who" id="moWho" role="group" aria-label="Which repeats to show"></div>
 <div class="mo-lab">
-<figure id="moF3d"><canvas id="moC3d" width="960" height="720" aria-label="3D view of the playing hand in every repeat of the figure at once; drag to turn, scroll to zoom"></canvas><figcaption>3D · every repeat at once · drag to turn, right-drag to move</figcaption><span class="legend" id="moLeg"></span></figure>
+<figure id="moF3d"><canvas id="moC3d" width="960" height="720" aria-label="3D view of the playing hand in every repeat of the figure at once; drag to turn, scroll to zoom"></canvas><figcaption>3D · every repeat at once · white ring: finger pressing a key · drag to turn</figcaption><span class="legend" id="moLeg"></span></figure>
 <div class="mo-cams">
-<figure><canvas id="moCam0" width="480" height="360" aria-label="Close camera, the repeats laid over each other"></canvas><figcaption>Close camera</figcaption></figure>
-<figure><canvas id="moCam1" width="480" height="360" aria-label="Wide camera, the repeats laid over each other"></canvas><figcaption>Wide camera</figcaption></figure>
+<figure><canvas id="moCam0" width="480" height="360" aria-label="Close camera, the repeats laid over each other"></canvas><figcaption>Close camera · ring: finger pressing</figcaption></figure>
+<figure><canvas id="moCam1" width="480" height="360" aria-label="Wide camera, the repeats laid over each other"></canvas><figcaption>Wide camera · ring: finger pressing</figcaption></figure>
 </div>
 </div>
 <video id="moVid" muted playsinline preload="auto" loop></video>
@@ -154,7 +154,7 @@ figure .zv{position:absolute;inset:0;transform-origin:0 0}
 <div class="mo-snd"><h3>Sound, laid over <span class="note">each repeat's sound by pitch in its colour, octave shifts removed; where the repeats agree the colours add up to near white. Below: how loud each was.</span></h3><canvas id="moSnd" width="1200" height="300" aria-label="The sound of every repeat laid over the others, by pitch and time"></canvas></div>
 <div class="mo-grid">
 <div><h3>Notes <span class="note">semitones from the figure's first note, each repeat shifted back to the same pitch</span></h3><svg id="moRoll" role="img" aria-label="Notes of each repeat, lined up in time"></svg></div>
-<div><h3>Fingertip heights <span class="note">mm above the key tops</span></h3><svg id="moTips" role="img" aria-label="Height of each fingertip over time for each repeat"></svg></div>
+<div><h3>Fingertip heights <span class="note">mm above the key tops, thick while the finger holds its key</span></h3><svg id="moTips" role="img" aria-label="Height of each fingertip over time for each repeat"></svg></div>
 </div>
 <div class="mo-alike" id="moAlikeBox" hidden><h3>How alike are the movements? <span class="note">each dot is a pair of repeats: the typical distance between their fingertip and wrist paths, octave shifts removed</span></h3><svg id="moAlike" role="img" aria-label="Distance between the movements of each pair of repeats, by kind of pair"></svg><p class="note" id="moAlikeNote"></p></div>
 <div class="tbl"><table id="moTab"></table></div>
@@ -168,9 +168,9 @@ figure .zv{position:absolute;inset:0;transform-origin:0 0}
 <section class="band">
 <div class="wrap two">
 <div>
-<h2>The cameras share a clock, 58 frames apart</h2>
-<p>The files claim 120 fps; their timestamps say 123.214. The room lights settle it: mains lighting flickers at 100 Hz, and both cameras see that flicker beat at exactly the same rate, so they run off one clock. Matching motion puts the close camera 58 frames (0.47 s) ahead.</p>
-<p>The flicker's phase also gives the leftover offset to a fraction of a millisecond. It creeps smoothly from 0.2 to 4.9 ms over the hour, under one frame, with no jumps, so no frame was dropped by either camera.</p>
+<h2>The cameras share a clock, 59 frames apart</h2>
+<p>The files claim 120 fps; their timestamps say 123.214. The room lights settle it: mains lighting flickers at 100 Hz, and both cameras see that flicker beat at exactly the same rate, so they run off one clock. Matching the hands that both cameras see, and the sound, puts the close camera 59 frames (0.48 s) ahead.</p>
+<p>The flicker's phase also gives the leftover offset to a fraction of a millisecond. It creeps smoothly by 5 ms over the hour, under one frame, with no jumps, so no frame was dropped by either camera.</p>
 <p>A separate audio recorder joins 27.0 s after the cameras start. Matching each finger strike to a note onset fixes its offset to about one frame, and its clock runs 22 parts per million fast against the cameras (0.08 s over the hour). The sound you hear here is aligned that way.</p>
 <p>Aligning each camera to the sound separately gives a second check of the 58-frame lag: 58.5, 58.2 and 58.9 frames for minutes 0–22, 22–45 and 45–62, so no step anywhere in the hour.</p>
 </div>
@@ -270,8 +270,27 @@ function pts(model, cam, k) {
   const P = b.shape[1], a = new Uint16Array(st.buf, b.offset + k * P * 4, P * 2);
   const f = i => a[2*i] === 65535 ? null : [a[2*i] / 4, a[2*i+1] / 4]; f.n = P; return f;
 }
+// how far each finger has its key down at frame k (0-1), fingers 0-4 left, 5-9 right; i0..i1: only these notes
+function pressBy(k, i0 = 0, i1 = NT.rows.length - 1) {
+  const P = new Array(10).fill(0);
+  for (let j = i0; j <= i1; j++) { const r = NT.rows[j]; if (r[1] - PRESS_IN > k) break; if (r[2] + PRESS_OUT >= k && r[4] >= 0) P[r[4]] = Math.max(P[r[4]], keyDepth(r, k) * onKey(r, k)); }
+  return P;
+}
+// 1 while the fingertip is on its key, 0 once it has clearly lifted off while the note still sounds (15-25 mm above the key top)
+function onKey(r, k) { if (!V3.X || k <= r[1]) return 1; const z = joint(Math.min(k, st.meta.x3d.n - 1), TIPS[r[4] < 5 ? 'L' : 'R'][r[4] % 5])[2] - (BLK.includes(r[0] % 12) ? st.meta.x3d.keyboard.black_h : 0); return 1 - ease((z - 15) / 10); }
+const slot = (h, f) => (h === 'R' ? 5 : 0) + f;
+// the tip of a finger that is pressing: glow, larger dot, white ring (d: how far its key is down)
+function hotTip(g, x, y, r, col, d, al = 1, hollow = false) {
+  const disc = q => { g.beginPath(); g.arc(x, y, q, 0, 7); };
+  g.fillStyle = col; if (!hollow) { g.globalAlpha = 0.38 * d * al; disc(r * 2.3); g.fill(); }
+  const R = r * (1 + 0.55 * d), w = Math.max(1.6, r * 0.42); g.globalAlpha = al * (hollow ? d : 1);
+  g.strokeStyle = '#0b0a09'; g.lineWidth = w * 1.1; if (!hollow) { g.globalAlpha = al * d; disc(R + w * 0.75); g.stroke(); g.globalAlpha = al; }   // dark edge: white alone is lost on the ivory keys
+  disc(R);
+  if (hollow) { g.strokeStyle = '#fff'; g.lineWidth = r * 0.75; g.stroke(); g.strokeStyle = col; g.lineWidth = r * 0.4; g.stroke(); }
+  else { g.fill(); g.globalAlpha = al * d; g.strokeStyle = '#fff'; g.lineWidth = w; g.stroke(); }
+}
 function line(c, p, q, col, w) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); }
-function drawSet(c, get, dim, rej = 0) {
+function drawSet(c, get, dim, rej = 0, P = null) {
   const w = dim ? 1.2 : 2;
   c.globalAlpha = dim ? 0.6 : 1;
   if (st.parts === 'all') for (const [a, b, k] of BE) { if (Math.max(a, b) >= get.n) continue;   // arms take their hand's colour, fainter
@@ -285,8 +304,9 @@ function drawSet(c, get, dim, rej = 0) {
       for (const [a, b] of HE) { const p = get(off + a), q = get(off + b); if (p && q) line(c, p, q, '#a39b8f', 1.2); }
       c.restore(); continue;
     }
-    for (const [a, b] of HE) { const p = get(off + a), q = get(off + b), f = a === 0 || b === a + 1 ? fingerOf(b) : -1; if (p && q) line(c, p, q, f < 0 ? COL[h] : FCOL[h][f], w); }
+    for (const [a, b] of HE) { const p = get(off + a), q = get(off + b), f = a === 0 || b === a + 1 ? fingerOf(b) : -1; if (p && q) line(c, p, q, f < 0 ? COL[h] : FCOL[h][f], w * (P && f >= 0 && a ? 1 + P[slot(h, f)] : 1)); }
     for (const i of [4, 8, 12, 16, 20]) { const p = get(off + i); if (p) { c.fillStyle = FCOL[h][fingerOf(i)]; c.beginPath(); c.arc(p[0], p[1], dim ? 2 : 3, 0, 7); c.fill(); } }
+    if (P) for (const i of [4, 8, 12, 16, 20]) { const f = fingerOf(i), d = P[slot(h, f)], p = d > 0 && get(off + i); if (p) hotTip(c, p[0], p[1], 3.6, FCOL[h][f], d); }
   }
   c.globalAlpha = 1;
 }
@@ -294,10 +314,10 @@ function draw(i, k) {
   if (i === 0) { st.k = k; draw3d(); drawSnd(); }
   const c = ctx[i]; c.clearRect(0, 0, 720, 540);
   if (!st.meta || st.parts === 'none') return;
-  const cam = i ? 'wide' : 'close';
-  if (st.model === 'fit') { const g = fitPts(cam, k); if (g) drawSet(c, g, false); return; }
+  const cam = i ? 'wide' : 'close', P = pressBy(k);
+  if (st.model === 'fit') { const g = fitPts(cam, k); if (g) drawSet(c, g, false, 0, P); return; }
   const models = st.model === 'both' ? ['rtmw', 'sapiens2'] : [st.model];
-  models.forEach((m, j) => { const g = pts(m, cam, k); if (g) drawSet(c, g, models.length > 1 && j === 0, rejAt(m, cam, k)); });
+  models.forEach((m, j) => { const g = pts(m, cam, k); if (g) { const dim = models.length > 1 && j === 0; drawSet(c, g, dim, rejAt(m, cam, k), dim ? null : P); } });
 }
 // hands the 3D fit set aside in a camera (its guess > 30 px from the fit), from web_build.py: bit 0 left, bit 1 right
 const REJ = { a: null };
@@ -455,12 +475,13 @@ function evalView(m) {
   $('evalA').innerHTML = block('25504092', 'Close camera');
   $('evalB').innerHTML = block('25504095', 'Wide camera');
 }
+const mm0 = x => { const r = Math.round(x) || 0; return r > 0 ? '+' + r : r < 0 ? '−' + -r : '0'; };
 function calibNote(m) {
   const c = m.calib; if (!c || !c['25504092']) return;
   const a = c['25504092'], b = c['25504095'], t = m.x3d && m.x3d.tips && m.x3d.tips.now;
   $('calibNote').textContent = `Fit: the front ends of the black keys land within ${a.tip_px_median} px (close camera, ${a.tips_named} keys) and ${b.tip_px_median} px (wide, ${b.tips_named} keys) of where the model puts them; ` +
     `hand points seen by both cameras agree to ${c.match_px_median[0].toFixed(1)} and ${c.match_px_median[1].toFixed(1)} px. ` +
-    (t ? `A check the calibration never used: while a key is held, the fingertip playing it should sit on it. Over ${t.notes} notes it is a median ${t.height_mm_pct_10_50_90[1].toFixed(0)} mm above the key, and from the lowest notes to the highest ${t.by_register.map(r => r.height_mm_pct_10_50_90[1].toFixed(0)).join(', ')} mm; the tracked point is inside the fingertip, a few millimetres above its skin.` : '');
+    (t ? `A check: while a key is held, the fingertip playing it should sit on it. Over ${t.notes} notes, the typical height from the lowest notes to the highest is ${t.by_register.map(r => mm0(r.height_mm_pct_10_50_90[1])).join(', ')} mm from the key top, and 80% of all notes lie between ${mm0(t.height_mm_pct_10_50_90[0])} and ${mm0(t.height_mm_pct_10_50_90[2])} mm. (The finger is picked partly by its height, which flatters this a little.)` : '');
 }
 function steps(m) {
   const S = [['done', 'Decode', 'Raw sensor frames debayered on the fly (RGGB), decoded at about 870 frames a second; nothing full-size written to disk'],
@@ -600,16 +621,19 @@ function drawBones(g, pr, k, keep, o = {}) {
     const arm = s.kd.endsWith('arm'), leg = s.kd === 'leg', body = s.kd === 'body' || leg, side = arm ? s.kd[0] : s.kd;
     const mm = leg ? 26 : body ? 10 : arm ? 22 : 8, w = o.px ? o.px * (arm ? 2 : 1) : Math.max(1, s.p[3] * mm / s.z);
     g.globalAlpha = (o.alpha ?? 1) * (seen(k, s.a) && seen(k, s.b) ? 1 : 0.4) * (arm ? (o.armAlpha ?? 0.45) : leg ? 0.42 : body ? 0.5 : 1);
-    let col = o.col;
-    if (!col) { const hw = WR[side], f = !arm && !body && (s.a === hw || s.b === s.a + 1) ? fingerOf(s.b - hw) : -1; col = body ? COL.arm : f >= 0 ? FCOL[side][f] : COL[side]; }
-    g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.moveTo(s.p[0], s.p[1]); g.lineTo(s.q[0], s.q[1]); g.stroke();
+    let col = o.col; const hw = WR[side], f = !arm && !body && (s.a === hw || s.b === s.a + 1) ? fingerOf(s.b - hw) : -1;
+    const hot = o.P && f >= 0 && s.a !== hw ? o.P[slot(side, f)] : 0;     // the finger holding a key is drawn thicker
+    if (!col) { col = body ? COL.arm : f >= 0 ? FCOL[side][f] : COL[side]; }
+    g.strokeStyle = col; g.lineWidth = w * (1 + 0.8 * hot); g.beginPath(); g.moveTo(s.p[0], s.p[1]); g.lineTo(s.q[0], s.q[1]); g.stroke();
   }
   g.globalAlpha = 1;
 }
 function drawTips(g, pr, k, hands, o = {}) {
-  for (const h of hands) for (const j of TIPS[h]) { const q = joint(k, j), p = pr([q[0] + (o.dx || 0), q[1], q[2]]);
-    g.globalAlpha = (o.alpha ?? 1) * (seen(k, j) ? 1 : 0.4); g.fillStyle = o.col || FCOL[h][fingerOf(j - WR[h])];
-    g.beginPath(); g.arc(p[0], p[1], o.r || Math.max(2, p[3] * 6 / p[2]), 0, 7); g.fill(); if (o.ring !== false) { g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); } }
+  const hot = [];
+  for (const h of hands) TIPS[h].forEach((j, f) => { const q = joint(k, j), p = pr([q[0] + (o.dx || 0), q[1], q[2]]), al = (o.alpha ?? 1) * (seen(k, j) ? 1 : 0.4), col = o.col || FCOL[h][f], r = o.r || Math.max(2, p[3] * 6 / p[2]);
+    const d = o.P ? o.P[slot(h, f)] : 0; if (d > 0) hot.push([p[0], p[1], Math.max(r, o.hotR || 0), col, d, Math.max(al, 0.75)]);
+    g.globalAlpha = al; g.fillStyle = col; g.beginPath(); g.arc(p[0], p[1], r, 0, 7); g.fill(); if (o.ring !== false) { g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); } });
+  if (hot.length) { g.save(); g.setLineDash([]); for (const a of hot) hotTip(g, ...a); g.restore(); }      // on top of the other fingers
   g.globalAlpha = 1;
 }
 // fading paths: each joint's last s seconds, older = fainter; list = [[joint, colour], ...]
@@ -650,7 +674,7 @@ function draw3d() {
   const pr = cam3d(c);
   g.clearRect(0, 0, c.width, c.height);
   V3.polys = V3.polys || kbPolys(m.x3d.keyboard);
-  const parts = st.parts, nj = NJ();
+  const parts = st.parts, nj = NJ(), P = pressBy(k);
   // legs first: they are below the keyboard and in front of it, so the keys may hide them but never the reverse
   if (parts === 'all' && nj > 51) drawBones(g, pr, k, (a, b) => isLeg(a) && isLeg(b));
   drawKeys(g, pr, pressed(k));
@@ -660,8 +684,8 @@ function draw3d() {
   g.fillStyle = 'rgba(0,0,0,.28)';
   for (const j of [...TIPS.L, ...TIPS.R]) { const [x, y, z] = joint(k, j); if (y > -10 && y < 160 && z > 0) { const s = pr([x, y, 0]); g.beginPath(); g.ellipse(s[0], s[1], s[3] * 6 / s[2], s[3] * 3 / s[2], 0, 0, 7); g.fill(); } }
   if ($('trails').checked) drawTrails(g, pr, k, [...['L', 'R'].flatMap(h => TIPS[h].map((j, f) => [j, FCOL[h][f]])), [9, COL.L], [30, COL.R]]);
-  drawBones(g, pr, k, (a, b) => !(isLeg(a) && isLeg(b)) && (parts === 'all' || ['L', 'R'].includes(boneKind(a, b))));
-  drawTips(g, pr, k, ['L', 'R']);
+  drawBones(g, pr, k, (a, b) => !(isLeg(a) && isLeg(b)) && (parts === 'all' || ['L', 'R'].includes(boneKind(a, b))), { P });
+  drawTips(g, pr, k, ['L', 'R'], { P });
   if (parts === 'all') {   // head as a faint ball around the eyes and ears
     const hc = [1, 2, 3, 4].map(j => joint(k, j)).reduce((s, v) => [s[0] + v[0] / 4, s[1] + v[1] / 4, s[2] + v[2] / 4], [0, 0, 0]);
     const p = pr(hc); g.globalAlpha = 0.5; g.strokeStyle = COL.arm; g.lineWidth = 1.5; g.beginPath(); g.arc(p[0], p[1], p[3] * 85 / p[2], 0, 7); g.stroke();
@@ -925,6 +949,9 @@ function motifDraw(m) {
         for (let q = f0; q <= f1; q += 2) { const z = joint(q, j)[2]; d += `${d ? 'L' : 'M'}${X((q - a0[i]) / F).toFixed(1)},${Yz(z).toFixed(1)}`; }
         const play = k >= r.on && k <= r.off;
         g2 += `<path d="${d}" fill="none" stroke="${play ? FCOL[hand][fi] : col[i]}" stroke-width="${play ? 2.2 : 1.3}"${RDASH(i) ? ' stroke-dasharray="4 3"' : ''} opacity="${play ? 1 : 0.8}"/>`;
+        notesOf(r).forEach(x => { if (x[4] !== slot(repHand(f, r), fi)) return; let e = '';     // thick while this finger holds its key
+          for (let q = x[1]; q <= Math.min(x[2], f1) && onKey(x, q) > 0.5; q += 2) e += `${e ? 'L' : 'M'}${X((q - a0[i]) / F).toFixed(1)},${Yz(joint(q, j)[2]).toFixed(1)}`;
+          g2 += `<path d="${e}" fill="none" stroke="${play ? FCOL[hand][fi] : col[i]}" stroke-width="4.5" stroke-linecap="round" opacity="0.9"/>`; });
       });
       // the notes this finger played, as ticks on its baseline
       R.forEach((r, i) => shown(i) && notesOf(r).forEach(x => { if (x[4] % 5 === fi) g2 += `<line x1="${X((x[1] - a0[i]) / F)}" x2="${X((x[1] - a0[i]) / F)}" y1="${Yz(0) - 3}" y2="${Yz(0) + 5}" stroke="${col[i]}" stroke-width="2"/>`; }));
@@ -1027,10 +1054,10 @@ function drawMo3d() {
   g.clearRect(0, 0, c.width, c.height);
   V3.polys = V3.polys || kbPolys(m.x3d.keyboard);
   const px = MO.px * dpr, thin = { alpha: MO.op, px, armAlpha: 0.28 };
-  const hand = (i, pr) => { const r = R[i], fk = moFrame(i), h = repHand(f, r), dx = moShift(r); dash(g, i, Math.max(px, 2 * dpr));
+  const hand = (i, pr) => { const r = R[i], fk = moFrame(i), h = repHand(f, r), dx = moShift(r), P = pressBy(fk, r.i0, r.i1); dash(g, i, Math.max(px, 2 * dpr));
     drawTrails(g, pr, fk, TIPS[h].map(j => [j, col[i]]), { dx, s: 0.35, alpha: 0.55 * MO.op, px: 0.65 * px });
-    drawBones(g, pr, fk, (a, b) => { const kd = boneKind(a, b); return kd === h || (kd === h + 'arm' && a !== 5 && a !== 6 && b !== 5 && b !== 6); }, { ...thin, col: col[i], dx });
-    drawTips(g, pr, fk, [h], { col: col[i], dx, r: Math.max(1.5 * dpr, 1.5 * px), ring: false, alpha: Math.min(1, 1.2 * MO.op) }); g.setLineDash([]); };
+    drawBones(g, pr, fk, (a, b) => { const kd = boneKind(a, b); return kd === h || (kd === h + 'arm' && a !== 5 && a !== 6 && b !== 5 && b !== 6); }, { ...thin, col: col[i], dx, P });
+    drawTips(g, pr, fk, [h], { col: col[i], dx, r: Math.max(1.5 * dpr, 1.5 * px), hotR: 3.2 * dpr, P, ring: false, alpha: Math.min(1, 1.2 * MO.op) }); g.setLineDash([]); };
   if (MO.lay === 'over' || MO.lay === 'played') {
     drawKeys(g, pr0, moLitAll(R, col), MO.lay === 'played' ? V3.polys : MO.region, 0.55);
     R.forEach((r, i) => shown(i) && hand(i, pr0));
@@ -1057,12 +1084,17 @@ function drawMoCams() {
   [0, 1].forEach(ci => {
     const c = $('moCam' + ci); fitCanvas(c); const g = c.getContext('2d'); g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
     if (!cl || moBufFile !== cl.file) { g.fillStyle = '#6f685e'; g.font = '13px Inter,sans-serif'; g.fillText(cl ? 'Loading…' : 'No clip', 10, c.height - 12); return; }
+    // a ring on the fingertip that presses, from the 3D fit; (x0, y0, w, h): where this repeat's picture is on the canvas
+    const rings = (i, x0, y0, w, h) => { if (!f.crop || !V3.X || !st.meta.cams) return; const r = f.reps[i], hd = repHand(f, r), fk = moFrame(i), P = pressBy(fk, r.i0, r.i1), [cx, cy, cw, ch] = f.crop[ci][i];
+      TIPS[hd].forEach((j, q) => { const d = P[slot(hd, q)], p = d > 0 && projCam(ci ? 'wide' : 'close', joint(fk, j)); if (!p) return; const x = (p[0] - cx) / cw, y = (p[1] - cy) / ch;
+        if (x > 0 && x < 1 && y > 0 && y < 1) hotTip(g, x0 + x * w, y0 + y * h, Math.max(4, 0.02 * w), RCOL(f.reps.length)[i], d, 1, true); }); g.globalAlpha = 1; };
     const [TW, TH] = cl.tile, ids = f.reps.map((r, i) => i).filter(shown), n = ids.length, col = RCOL(f.reps.length);
     if (MO.cm === 'over') {   // every repeat at equal weight: a running average
       for (let i = 0; i < n; i++) { g.globalAlpha = 1 / (i + 1); g.drawImage(moBuf, ids[i] * TW, ci * TH, TW, TH, 0, 0, c.width, c.height); }
+      for (const i of ids) rings(i, 0, 0, c.width, c.height);
     } else {                  // side by side, a small grid
       const cols = Math.ceil(Math.sqrt(n * c.width / c.height * TH / TW)), rows = Math.ceil(n / cols), w = c.width / cols, h = w * TH / TW, y0 = (c.height - rows * h) / 2;
-      for (let i = 0; i < n; i++) { const x = (i % cols) * w, y = y0 + Math.floor(i / cols) * h; g.globalAlpha = 1; g.drawImage(moBuf, ids[i] * TW, ci * TH, TW, TH, x, y, w, h); g.strokeStyle = col[ids[i]]; g.lineWidth = 2; dash(g, ids[i], 4); g.strokeRect(x + 1, y + 1, w - 2, h - 2); g.setLineDash([]); }
+      for (let i = 0; i < n; i++) { const x = (i % cols) * w, y = y0 + Math.floor(i / cols) * h; g.globalAlpha = 1; g.drawImage(moBuf, ids[i] * TW, ci * TH, TW, TH, x, y, w, h); g.strokeStyle = col[ids[i]]; g.lineWidth = 2; dash(g, ids[i], 4); g.strokeRect(x + 1, y + 1, w - 2, h - 2); g.setLineDash([]); rings(ids[i], x, y, w, h); }
     }
     g.globalAlpha = 1;
   });
@@ -1180,7 +1212,7 @@ async function load() {
     ...(m.motifs || []).flatMap(f => Object.values(f.clips || {})).map(c => quiet(fetch(c.file, { signal: AbortSignal.timeout(20000) }).then(r => { if (!r.ok) throw r; return r.blob(); }).then(b => { CLIPS[c.file] = URL.createObjectURL(b); }))),
     m.x3d && loadB64(m.x3d.file, (g, t) => { $('leg3d').textContent = `Loading 3D… ${(g / 1e6).toFixed(1)} MB`; }).then(b => {
       const nj = m.x3d.nj || 51; V3.X = new Int16Array(b, 0, m.x3d.n * nj * 3); V3.sup = new Uint8Array(b, m.x3d.support_offset, m.x3d.n * nj);
-      $('leg3d').innerHTML = '<span class="hand-l">left</span> · <span class="hand-r">right</span> · played keys go down and leave a print'; draw3d();
+      $('leg3d').innerHTML = '<span class="hand-l">left</span> · <span class="hand-r">right</span> · white ring: finger pressing a key'; draw3d();
     }).catch(() => { $('leg3d').textContent = 'Could not load the 3D data.'; })]);
   if (V3.X) motifView(m);
   ready(); autoMain(); autoMo();

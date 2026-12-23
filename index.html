@@ -69,6 +69,7 @@ section+section{border-top:1px solid var(--line)}
 .mo-pick button[aria-pressed=true]{border-color:var(--ink);background:#26221e}
 .mo-pick small{font-size:12.5px;color:var(--mute)}
 .mo-who{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;font-size:14px;color:var(--mute);margin-bottom:10px}.mo-who button{min-height:36px;font-size:14px;display:inline-flex;gap:6px;align-items:center}.mo-who button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.mo-who b{font-weight:400}.mo-alike{margin-top:22px;max-width:760px}.mo-alike svg{width:100%;height:auto;display:block}.mo-alike text{font-size:12px;fill:var(--mute)}.mo-alike text.v{fill:var(--ink)}
+.snd-hint{color:var(--R);font-size:14px;align-self:center}.snd-hint[hidden]{display:none}
 .mo-look{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}.mo-look label{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}.mo-look input{flex:none;width:130px;margin:0;accent-color:var(--R)}.mo-look output{display:inline-block;flex:none;width:3.6em;font-variant-numeric:tabular-nums}
 .mo-ctl{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:14px;color:var(--mute);margin-bottom:10px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}.seg button{border:0;border-radius:0;min-height:36px;font-size:14px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
@@ -118,7 +119,7 @@ figure .zv{position:absolute;inset:0;transform-origin:0 0}
 <div class="bar">
 <label for="speed">Speed <select id="speed"><option value="2">2×</option><option value="1" selected>1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="0.1">1/10×</option></select></label>
 <label for="model">Keypoints <select id="model"></select></label>
-<label for="snd"><input id="snd" type="checkbox" checked> Sound</label>
+<label for="snd"><input id="snd" type="checkbox" checked> Sound</label><span id="sndHint" class="snd-hint" hidden>click anywhere for sound</span>
 <label for="parts">Show <select id="parts"><option value="all">whole body</option><option value="hands">hands only</option><option value="none">nothing</option></select></label>
 <label for="trails"><input id="trails" type="checkbox" checked> 3D trails</label>
 <label for="prints"><input id="prints" type="checkbox" checked> Key prints</label>
@@ -351,6 +352,24 @@ function follow() {
   });
 }
 setInterval(follow, 200);
+// Both cards start by themselves once their data is in, unless the viewer got there first or asked for less motion. Browsers may refuse
+// sound before the first click or key on a page: then the videos start silent, the Sound box says so, and that first click turns it on.
+const AUTO = { main: true, mo: true }, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const [id, k] of [['play', 'main'], ['back', 'main'], ['fwd', 'main'], ['seek', 'main'], ['moPlay', 'mo'], ['moT', 'mo']]) for (const ev of ['click', 'input']) $(id).addEventListener(ev, () => { AUTO[k] = false; }, true);
+function autoMain() {
+  if (calm || !AUTO.main || !v[0].paused) return; AUTO.main = false;
+  $('play').textContent = 'Pause'; v[1].currentTime = v[0].currentTime;
+  v.forEach(x => x.play().catch(() => { if (v[0].paused) $('play').textContent = 'Play'; }));
+  if (!sndOn()) return; au.currentTime = v[0].currentTime;
+  au.play().catch(e => {
+    if (e.name !== 'NotAllowedError') return;
+    $('snd').checked = false; $('sndHint').hidden = false;
+    const wake = e => { document.removeEventListener('click', wake); document.removeEventListener('keydown', wake); $('sndHint').hidden = true;
+      if (e.target.closest && e.target.closest('label[for=snd]')) return;     // the box itself: its own handler does it
+      $('snd').checked = true; if (!v[0].paused) { au.currentTime = v[0].currentTime; au.play().catch(() => {}); } };
+    document.addEventListener('click', wake); document.addEventListener('keydown', wake);
+  });
+}
 $('play').addEventListener('click', () => {
   if (v[0].paused) { v[1].currentTime = v[0].currentTime; v.forEach(x => x.play().catch(() => {})); if (sndOn()) { au.currentTime = v[0].currentTime; au.play().catch(() => {}); } $('play').textContent = 'Pause'; }
   else { v.forEach(x => x.pause()); au.pause(); $('play').textContent = 'Play'; seekTo(cur()); }
@@ -1109,14 +1128,17 @@ function moLoop() {
   if (!MO.playing) return;
   if (MO.clip) MO.tau = MO.t0 + moVid.currentTime;
   else { MO.tau += 1 / 60 * +$('moRate').value; if (MO.tau > MO.t1) MO.tau = MO.t0; }
-  moShow(); requestAnimationFrame(moLoop);
+  const b = $('motifBand').getBoundingClientRect();
+  if (b.bottom > 0 && b.top < innerHeight) moShow();     // nothing to draw while it is scrolled out of view
+  requestAnimationFrame(moLoop);
 }
-$('moPlay').addEventListener('click', () => {
-  if (MO.playing) { moPause(); return; }
+const moStart = () => {
   MO.playing = true; $('moPlay').textContent = 'Pause';
   if (MO.clip) { moVid.playbackRate = +$('moRate').value; moVid.play().catch(() => {}); }
   requestAnimationFrame(moLoop);
-});
+};
+$('moPlay').addEventListener('click', () => MO.playing ? moPause() : moStart());
+function autoMo() { if (calm || !AUTO.mo || MO.playing || $('motifBand').hidden) return; AUTO.mo = false; moStart(); }
 $('moRate').addEventListener('change', e => { moVid.playbackRate = +e.target.value; });
 $('moT').addEventListener('input', e => { moPause(); moSeek(+e.target.value); });
 moVid.addEventListener('seeked', () => { if (!MO.playing) drawMoCams(); if (moWant !== null) { moVid.currentTime = moWant; moWant = null; } });
@@ -1147,12 +1169,13 @@ async function load() {
   // kp.b64.txt = base64 of the gzipped uint16 keypoint array (kp.bin)
   st.buf = await loadB64('kp.b64.txt', (got, total) => { $('load').textContent = `Loading keypoints… ${(got / 1e6).toFixed(1)}${total ? ' of ' + (total / 1e6).toFixed(1) : ''} MB`; });
   $('load').textContent = 'Arrow keys step one frame; space plays and pauses.';
-  seekTo(cur());
+  if (v[0].paused) seekTo(cur());
+  autoMain();
   if (m.rej) loadB64(m.rej.file).then(b => { REJ.a = new Uint8Array(b); seekTo(cur()); }).catch(() => {});
   if (m.spec) loadB64(m.spec.file).then(b => { buildSpecImage(m, b); drawSnd(); drawMoSnd(); }).catch(() => {});
   if (m.x3d) loadB64(m.x3d.file, (g, t) => { $('leg3d').textContent = `Loading 3D… ${(g / 1e6).toFixed(1)} MB`; }).then(b => {
     const nj = m.x3d.nj || 51; V3.X = new Int16Array(b, 0, m.x3d.n * nj * 3); V3.sup = new Uint8Array(b, m.x3d.support_offset, m.x3d.n * nj);
-    $('leg3d').innerHTML = '<span class="hand-l">left</span> · <span class="hand-r">right</span> · played keys go down and leave a print'; draw3d(); motifView(m);
+    $('leg3d').innerHTML = '<span class="hand-l">left</span> · <span class="hand-r">right</span> · played keys go down and leave a print'; draw3d(); motifView(m); autoMo();
   }).catch(() => { $('leg3d').textContent = 'Could not load the 3D data.'; });
 }
 load().catch(e => { console.error(e); $('load').textContent = 'Could not load the keypoint data.'; });

@@ -224,6 +224,7 @@ figure .zv{position:absolute;inset:0;transform-origin:0 0}
 <div><h3>Repeated figures</h3>
 <p>The piece is built from a few figures played again and again, often an octave higher or lower each time. These are the piano's strokes: a figure is a run of notes whose steps between pitches recur at least three times, with no pause inside and about the same length each time. Two kinds turn up here. A <b>scale run</b> walks up or down neighbouring keys. An <b>arpeggio</b> plays the notes of one chord one after another, a "broken chord", skipping the keys in between.</p>
 <p>A figure is the same notes every time: a repeat may be shifted by whole octaves, nothing else, and it must also sound like the others (its stretch of the recording, octave shift removed, is compared with the rest; a few look-alikes did not match and are left out). The player sometimes plays a figure with the other hand: the last three repeats of the rising arpeggio are the same notes, an octave down or up, played with the left hand. With more than seven repeats, the later ones share a colour with an earlier one and are drawn dashed.</p>
+<p>With the repeats laid over each other, a key held down by several repeats shows their colours mixed. The more of them hold it at that moment, the paler it gets, and pure white means all the repeats shown are holding it together. In "where played" the same rule covers only the repeats played at that place.</p>
 <p>The same notes need not be the same movement, so the repeats are also sorted by how they were played. <b>Same keys, same hand</b>: the hand goes through the same space in the same order again. <b>Same hand, other octave</b>: the keys under the hand are laid out identically, so the hand can do the same thing, but the arm reaches somewhere else. <b>Other hand</b>: the same tune with different fingers, in mirrored order; only the goal is shared. To compare two repeats, their timing is stretched so the notes coincide, the octave shift and any constant offset are taken out, and the distance between fingertips and wrist is measured throughout. Left and right are compared in the space of the keyboard, fingers matched from left to right. Same-keys pairs come out closest, though there are only six of them in these two minutes, and part of the extra distance between octaves may be the cameras, whose errors change along the keyboard.</p></div>
 <div><h3>The hands in 3D</h3>
 <p>Each joint is placed where both cameras' keypoints point, in millimetres on the keyboard. One fit runs over every frame at once. It keeps each bone the same length throughout and keeps motion smooth, but loose enough for a key strike. A camera that disagrees with the other and with the skeleton, say when a hand is hidden behind the player, loses its pull for that frame.</p>
@@ -545,7 +546,7 @@ function boneKind(a, b) {
   if ([6, 8].includes(a) && [8, 30].includes(b) || [6, 8].includes(b) && [8, 30].includes(a)) return 'Rarm';
   return 'body';
 }
-function drawKeys(g, pr, lit, polys = V3.polys) {
+function drawKeys(g, pr, lit, polys = V3.polys, dim = 0) {   // dim: darkens the resting white keys, so a key lit white stands out
   // layers: case, white keys, then black keys (always above the white tops); depth order within a layer
   const layer = p => p.k === 'fall' || p.k === 'slip' ? 0 : p.k[0] === 'w' ? 1 : 2;
   const items = polys.map(p => { const on = lit[keyOf(p)], blk = p.k[0] === 'b'; let pts = on ? p.pts.map(([x, y, z]) => [x, y, z - dipAt(on.d, y, blk)]) : p.pts;
@@ -555,7 +556,8 @@ function drawKeys(g, pr, lit, polys = V3.polys) {
   for (const { q, p } of items) {
     g.beginPath(); q.forEach((v, i) => i ? g.lineTo(v[0], v[1]) : g.moveTo(v[0], v[1])); g.closePath();
     const on = lit[keyOf(p)]; g.fillStyle = p.fill; g.fill();
-    if (on) { g.globalAlpha = (/^[wb]\d/.test(p.k) ? 0.85 : 0.5) * Math.min(1, 1.6 * on.d); g.fillStyle = on.col; g.fill(); g.globalAlpha = 1; }
+    if (dim && !on && p.k[0] === 'w') { g.globalAlpha = dim; g.fillStyle = '#0f0e0d'; g.fill(); g.globalAlpha = 1; }
+    if (on) { g.globalAlpha = (/^[wb]\d/.test(p.k) ? (on.solid ? 1 : 0.85) : 0.5) * Math.min(1, 1.6 * on.d); g.fillStyle = on.col; g.fill(); g.globalAlpha = 1; }
     g.strokeStyle = p.stroke || (p.k[0] === 'w' ? '#6d665c' : '#000'); g.lineWidth = 0.6; g.stroke();
   }
 }
@@ -850,7 +852,7 @@ function alikeView(m) {
 }
 function moLegend(m) {
   const f = m.motifs[MO.i], R = f.reps, col = RCOL(R.length);
-  $('moLeg').innerHTML = R.map((r, i) => shown(i) ? `<span style="color:${col[i]}">${RDASH(i) ? '▨' : '■'}</span> ${i + 1}${repHand(f, r) !== repHand(f, R[0]) ? ' (' + HAND[repHand(f, r)] + ' hand)' : ''}` : '').filter(Boolean).join(' ');
+  $('moLeg').innerHTML = R.map((r, i) => shown(i) ? `<span style="color:${col[i]}">${RDASH(i) ? '▨' : '■'}</span> ${i + 1}${repHand(f, r) !== repHand(f, R[0]) ? ' (' + HAND[repHand(f, r)] + ' hand)' : ''}` : '').filter(Boolean).join(' ') + (R.filter((r, i) => shown(i)).length > 1 && MO.lay === 'over' ? ' <span style="color:#fff">■</span> all at once' : '');
 }
 function motifDraw(m) {
   const f = m.motifs[MO.i], R = f.reps, col = RCOL(R.length), F = m.fps;
@@ -970,6 +972,25 @@ function moLit(i, col, out = {}) {   // repeat i's keys as they sound, moved wit
   for (let j = r.i0; j <= r.i1; j++) { const x = NT.rows[j], d = keyDepth(x, fk); if (d > 0) { const id = keyId(x[0] - sh); if (!out[id] || out[id].d < d) out[id] = { col, d }; } }
   return out;
 }
+// several repeats on one key: their colours are averaged (OKLab, each weighted by how far down its key is) and pulled towards
+// white with the share of repeats that are down; pure white = every repeat that plays this key has it down at this moment
+const toLab = h => { const [r, g, b] = [1, 3, 5].map(o => { const v = parseInt(h.slice(o, o + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q]; };
+const fromLab = ([L, a, b]) => { const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, q = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return '#' + [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * q, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * q, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * q]
+    .map(v => { v = Math.max(0, Math.min(1, v)); return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)).toString(16).padStart(2, '0'); }).join(''); };
+function blendCol(ps, n) {   // ps: [colour, weight 0-1] of the repeats pressing, n: how many could be
+  const W = ps.reduce((q, p) => q + p[1], 0); if (n < 2 || ps.length < 2) return ps[0][0];
+  const c = [0, 0, 0]; for (const [h, w] of ps) toLab(h).forEach((v, i) => { c[i] += v * w / W; });
+  const t = Math.max(0, Math.min(1, (W - 1) / (n - 1))) ** 1.5; return fromLab([c[0] + (1 - c[0]) * t, c[1] * (1 - t), c[2] * (1 - t)]);
+}
+function moLitAll(R, col) {   // every shown repeat's keys on one keyboard; where played, only repeats at the same place can share a key press
+  const by = {}, at = i => MO.lay === 'played' ? R[i].transpose : 0, ids = R.map((r, i) => i).filter(shown);
+  for (const i of ids) for (const [id, o] of Object.entries(moLit(i, col[i]))) (by[id] = by[id] || []).push([col[i], o.d, at(i)]);
+  return Object.fromEntries(Object.entries(by).map(([id, ps]) => { const pl = new Set(ps.map(p => p[2])), n = ids.filter(i => pl.has(at(i))).length;
+    return [id, { col: blendCol(ps, n), d: Math.max(...ps.map(p => p[1])), solid: ps.length > 1 }]; }));
+}
 function drawMo3d() {
   const c = $('moC3d'), m = st.meta; if (!c || !m || !m.x3d || !V3.X || $('motifBand').hidden || !MO.off) return;
   const dpr = fitCanvas(c), g = c.getContext('2d'), f = m.motifs[MO.i], R = f.reps, col = RCOL(R.length), pr0 = cam3d(c, MO.V);
@@ -981,14 +1002,13 @@ function drawMo3d() {
     drawBones(g, pr, fk, (a, b) => { const kd = boneKind(a, b); return kd === h || (kd === h + 'arm' && a !== 5 && a !== 6 && b !== 5 && b !== 6); }, { ...thin, col: col[i], dx });
     drawTips(g, pr, fk, [h], { col: col[i], dx, r: Math.max(1.5 * dpr, 1.5 * px), ring: false, alpha: Math.min(1, 1.2 * MO.op) }); g.setLineDash([]); };
   if (MO.lay === 'over' || MO.lay === 'played') {
-    const lit = {}; R.forEach((r, i) => shown(i) && moLit(i, col[i], lit));
-    drawKeys(g, pr0, lit, MO.lay === 'played' ? V3.polys : MO.region);
+    drawKeys(g, pr0, moLitAll(R, col), MO.lay === 'played' ? V3.polys : MO.region, 0.55);
     R.forEach((r, i) => shown(i) && hand(i, pr0));
   } else {   // one copy of the keys and the hand per repeat, offset side by side or one behind the other; far ones first
     const order = R.map((r, i) => i).filter(shown).sort((a, b) => { const za = pr0(MO.center.map((v, q) => v + MO.off[a][q]))[2], zb = pr0(MO.center.map((v, q) => v + MO.off[b][q]))[2]; return zb - za; });
     for (const i of order) {
       const o = MO.off[i], pr = p => pr0([p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
-      drawKeys(g, pr, moLit(i, col[i]), MO.region);
+      drawKeys(g, pr, moLit(i, col[i]), MO.region, 0.55);
       hand(i, pr);
       const lab = pr([MO.x0 - 14, 20, 0]); g.fillStyle = col[i]; g.font = `${12 * dpr}px Inter,sans-serif`; g.textAlign = 'right'; g.fillText(i + 1, lab[0], lab[1]); g.textAlign = 'left';
     }

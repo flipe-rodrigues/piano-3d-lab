@@ -1100,7 +1100,7 @@ function drawMoCams() {
     // a ring on the fingertip that presses, from the 3D fit; (x0, y0, w, h): where this repeat's picture is on the canvas
     const rings = (i, x0, y0, w, h) => { if (!f.crop || !V3.X || !st.meta.cams) return; const r = f.reps[i], hd = repHand(f, r), fk = moFrame(i), P = pressBy(fk, r.i0, r.i1), [cx, cy, cw, ch] = f.crop[ci][i];
       TIPS[hd].forEach((j, q) => { const d = P[slot(hd, q)], p = d > 0 && projCam(ci ? 'wide' : 'close', joint(fk, j)); if (!p) return; const x = (p[0] - cx) / cw, y = (p[1] - cy) / ch;
-        if (x > 0 && x < 1 && y > 0 && y < 1) hotTip(g, x0 + x * w, y0 + y * h, Math.max(4, 0.02 * w), RCOL(f.reps.length)[i], d, 1, true); }); g.globalAlpha = 1; };
+        if (x > 0 && x < 1 && y > 0 && y < 1) hotTip(g, x0 + x * w, y0 + y * h, Math.max(2.2 * Math.min(2, devicePixelRatio || 1), 0.0075 * w), RCOL(f.reps.length)[i], d, 1, true); }); g.globalAlpha = 1; };
     const [TW, TH] = cl.tile, ids = f.reps.map((r, i) => i).filter(shown), n = ids.length, col = RCOL(f.reps.length);
     if (MO.cm === 'over') {   // every repeat at equal weight: a running average
       for (let i = 0; i < n; i++) { g.globalAlpha = 1 / (i + 1); g.drawImage(moBuf, ids[i] * TW, ci * TH, TW, TH, 0, 0, c.width, c.height); }

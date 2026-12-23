@@ -888,7 +888,7 @@ function whoView(m) {
   const nm = p => { const v = NT.rows[f.reps[p.reps[0]].i0][0]; return `from ${NMS[v % 12]}${Math.floor(v / 12) - 1}, ${HAND[p.hand]} hand`; };
   el.innerHTML = `<span>Show</span><button type="button" data-w="-1" aria-pressed="${!MO.sel.size}">all ${f.reps.length}</button>` + ord.map(i => `<button type="button" data-w="${i}" aria-pressed="${MO.sel.has(i)}" title="${P[i].reps.length > 1 ? 'Same keys, same hand: the same movement again' : 'Played here once'}">${nm(P[i])} <span>${P[i].reps.map(r => `<b style="color:${col[r]}">${RDASH(r) ? '▨' : '■'}</b>`).join('')}</span>${P[i].reps.length > 1 ? ' ×' + P[i].reps.length : ''}</button>`).join('');
   el.querySelectorAll('button').forEach(b => b.onclick = () => { const w = +b.dataset.w; if (w < 0) MO.sel.clear(); else MO.sel.has(w) ? MO.sel.delete(w) : MO.sel.add(w); if (MO.sel.size === P.length) MO.sel.clear();
-    motifDraw(m); moLegend(m); whoView(m); moShow(); const n = el.querySelector(`[data-w="${w}"]`); if (n) n.focus(); });
+    if (MO.lay === 'cols' || MO.lay === 'rows') moLayout(m, true); motifDraw(m); moLegend(m); whoView(m); moShow(); const n = el.querySelector(`[data-w="${w}"]`); if (n) n.focus(); });
 }
 function alikeView(m) {
   const f = m.motifs[MO.i], P = f.pairs, S = m.motif_alike; $('moAlikeBox').hidden = !P; if (!P) return;
@@ -981,7 +981,7 @@ setInterval(() => { const m = st.meta; if (!m || !m.motifs || $('motifBand').hid
 
 // ---- the repeats played together: 3D, both cameras and the sound, on their own clock (seconds from the alignment point) ----
 const moVid = $('moVid');
-const ROW_DY = 300, COL_GAP = 60;   // mm between copies when the repeats are stacked or set in a row
+const COL_GAP = 45, ROW_GAP = 8;   // mm between copies set in a row, and between a copy's wrists and the keyboard in front of them when stacked
 function moShift(r) { return MO.lay === 'played' ? 0 : -r.transpose * SEMI_MM; }
 function moSetup(m) {
   const f = m.motifs[MO.i], cl = f.clips && f.clips[MO.al], R = f.reps, F = m.fps;
@@ -990,31 +990,44 @@ function moSetup(m) {
   MO.t0 = cl ? cl.t0 : Math.min(...R.map((r, i) => r.on - a0[i])) / F - 0.4; MO.t1 = cl ? cl.t1 : Math.max(...R.map((r, i) => r.off - a0[i])) / F + 0.4;
   MO.tau = Math.max(MO.t0, Math.min(MO.t1, MO.tau));
   $('moT').min = MO.t0; $('moT').max = MO.t1; $('moT').step = 1 / F;
-  if (V3.X) {
-    // where the hands go: centre, and the stretch of keyboard they cover (whole white keys), moved onto one spot
-    let s = [0, 0, 0], n = 0, x0 = 1e9, x1 = -1e9;
-    R.forEach(r => { const h = repHand(f, r), dx = moShift(r);
-      for (let q = Math.max(0, Math.round(r[MO.al] + MO.t0 * F)); q <= Math.min(m.x3d.n - 1, Math.round(r[MO.al] + MO.t1 * F)); q += 6) for (const j of [WR[h], ...TIPS[h]]) {
-        const p = joint(q, j); if (p[1] < -60 || p[2] < -40) continue;   // a hand off the keys (in the lap) does not set the stretch
-        if (q >= r.on && q <= r.off) { s = [s[0] + p[0] + dx, s[1] + p[1], s[2] + p[2]]; n++; }
-        x0 = Math.min(x0, p[0] + dx); x1 = Math.max(x1, p[0] + dx); } });
-    const kb = m.x3d.keyboard, P = kb.pitch;
-    MO.x0 = Math.max(0, Math.floor((x0 - 25) / P) * P); MO.x1 = Math.min(52 * P, Math.ceil((x1 + 25) / P) * P);
-    MO.center = n ? s.map(v => v / n) : [(MO.x0 + MO.x1) / 2, 40, 40];
-    MO.region = regionPolys(MO.x0, MO.x1);
-    const nR = R.length, Wd = MO.x1 - MO.x0 + COL_GAP;
-    // side by side: up to 3 in a row (2 for 4 repeats), further rows behind; stacked: one behind the other
-    const nc = nR <= 3 ? nR : Math.ceil(nR / Math.ceil(nR / 3)), nr = Math.ceil(nR / nc);
-    MO.off = R.map((r, i) => MO.lay === 'cols' ? [(i % nc - (nc - 1) / 2) * Wd, ((nr - 1) / 2 - Math.floor(i / nc)) * ROW_DY, 0] : MO.lay === 'rows' ? [0, ((nR - 1) / 2 - i) * ROW_DY, 0] : [0, 0, 0]);
-    if (MO.lay === 'played') MO.center = [(x0 + x1) / 2, MO.center[1], MO.center[2]];
-    MO.V.target = MO.center; MO.V.pan = [0, 0, 0]; MO.V.yaw = 0;
-    MO.V.pitch = MO.lay === 'rows' ? 1.4 : MO.lay === 'cols' ? 1.25 : 1.0;
-    MO.V.dist = MO.lay === 'cols' ? Math.max(650, 1.05 * Math.max(nc * Wd, 1.4 * nr * ROW_DY)) : MO.lay === 'rows' ? Math.max(700, 1.4 * nR * ROW_DY) : MO.lay === 'played' ? Math.max(700, Math.min(1500, 1.15 * (x1 - x0 + 120))) : 600;
-  }
+  moLayout(m);
   moLegend(m);
   MO.snd = null;
   if (cl && moVid.dataset.f !== cl.file) { const go = MO.playing; moPause(); moWant = null; moVid.dataset.f = cl.file; moVid.src = CLIPS[cl.file] || cl.file; moVid.load(); if (go) moStart(); }
   moSeek(MO.tau);
+}
+// where each copy goes and how far away the eye is. Side by side and stacked: only the repeats shown count, packed closely and filling the
+// picture; keep: leave the viewer's own angle (the choice of repeats changed, not the arrangement)
+function moLayout(m, keep = false) {
+  if (!V3.X) return;
+  const f = m.motifs[MO.i], R = f.reps, F = m.fps, packed = MO.lay === 'cols' || MO.lay === 'rows', ids = R.map((r, i) => i).filter(i => !packed || shown(i));
+  // where the hands go: centre, and the stretch of keyboard they cover (whole white keys), moved onto one spot
+  let s = [0, 0, 0], n = 0, x0 = 1e9, x1 = -1e9; const wy = [];
+  for (const i of ids) { const r = R[i], h = repHand(f, r), dx = moShift(r), q0 = r[MO.al] + MO.t0 * F, q1 = r[MO.al] + MO.t1 * F;
+    for (let q = Math.max(0, Math.round(packed ? Math.max(q0, r.on - 0.25 * F) : q0)); q <= Math.min(m.x3d.n - 1, Math.round(packed ? Math.min(q1, r.off + 0.1 * F) : q1)); q += 6) for (const j of [WR[h], ...TIPS[h]]) {
+      const p = joint(q, j); if (p[1] < -60 && j !== WR[h] || p[2] < -40) continue;   // a hand off the keys (in the lap) does not set the stretch
+      if (j === WR[h] && q >= r.on && q <= r.off) wy.push(p[1]);
+      if (p[1] < -60) continue;
+      if (q >= r.on && q <= r.off) { s = [s[0] + p[0] + dx, s[1] + p[1], s[2] + p[2]]; n++; }
+      x0 = Math.min(x0, p[0] + dx); x1 = Math.max(x1, p[0] + dx); } }
+  const kb = m.x3d.keyboard, P = kb.pitch, V = MO.V;
+  MO.x0 = Math.max(0, Math.floor((x0 - 25) / P) * P); MO.x1 = Math.min(52 * P, Math.ceil((x1 + 25) / P) * P);
+  MO.center = n ? s.map(v => v / n) : [(MO.x0 + MO.x1) / 2, 40, 40];
+  MO.region = regionPolys(MO.x0, MO.x1); MO.off = R.map(() => [0, 0, 0]);
+  if (MO.lay === 'played') MO.center = [(x0 + x1) / 2, MO.center[1], MO.center[2]];
+  if (!keep) { V.yaw = 0; V.pitch = MO.lay === 'rows' ? 1.4 : MO.lay === 'cols' ? 1.25 : 1.0; }
+  V.pan = [0, 0, 0];
+  if (packed) {
+    wy.sort((p, q) => p - q); const back = kb.white_len + 8, front = Math.min(-45, wy.length ? wy[Math.floor(wy.length * 0.05)] : -100), DY = back - front + ROW_GAP, Wd = MO.x1 - MO.x0 + COL_GAP, N = ids.length;
+    const c = $('moC3d'); fitCanvas(c);
+    MO.center = [(MO.x0 + MO.x1) / 2, (front + back) / 2, 0]; V.target = MO.center;
+    const place = nc => { const nr = Math.ceil(N / nc); return ids.map((_, k) => [(k % nc - (nc - 1) / 2) * Wd, ((nr - 1) / 2 - Math.floor(k / nc)) * DY, 0]); };
+    const fits = (off, dist) => { const pr = cam3d(c, { ...V, dist }); return off.every(o => [MO.x0 - 24, MO.x1 + 6].every(x => [front, back].every(y => [0, 40].every(z => { const p = pr([x + o[0], y + o[1], z]); return p[2] > 1 && p[0] > 0.02 * c.width && p[0] < 0.98 * c.width && p[1] > 0.08 * c.height && p[1] < 0.92 * c.height; })))); };
+    const near = off => { let lo = 150, hi = 6000; for (let k = 0; k < 24; k++) { const d = (lo + hi) / 2; fits(off, d) ? hi = d : lo = d; } return hi; };
+    // stacked: one column; side by side: at least two across, as many as make the copies largest
+    let best = null; for (const nc of MO.lay === 'rows' ? [1] : N < 2 ? [1] : Array.from({ length: N - 1 }, (_, k) => k + 2)) { const off = place(nc), d = near(off); if (!best || d < best.d) best = { d, off }; }
+    ids.forEach((i, k) => { MO.off[i] = best.off[k]; }); V.dist = best.d;
+  } else if (!keep) { V.target = MO.center; V.dist = MO.lay === 'played' ? Math.max(700, Math.min(1500, 1.15 * (x1 - x0 + 120))) : 600; }
 }
 function regionPolys(x0, x1) {   // the keys between x0 and x1 (mm), with their own stretch of case
   const g = st.meta.x3d.keyboard, wl = g.white_len;

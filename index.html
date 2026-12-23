@@ -102,15 +102,15 @@ figure .zv{position:absolute;inset:0;transform-origin:0 0}
 <h1>Two cameras, one clock: a piano hour ready for 3D hands</h1>
 <p class="lede">Two minutes of a one-hour recording (minutes 5–7), seen at 123 frames per second from two cameras, with <span class="hand-l">left-hand</span> and <span class="hand-r">right-hand</span> keypoints found by a pose model in every frame. Both videos are frame-locked: frame <i>k</i> shows the same instant in each.</p>
 <div id="player">
-<figure class="zoomable"><div class="zv"><video id="v0" src="close.mp4" muted playsinline preload="auto"></video><canvas id="c0" width="720" height="540"></canvas></div><figcaption>Close · bass end, over the left shoulder · scroll to zoom</figcaption><button type="button" class="zreset" hidden>Reset zoom</button></figure>
-<figure class="zoomable"><div class="zv"><video id="v1" src="wide.mp4" muted playsinline preload="auto"></video><canvas id="c1" width="720" height="540"></canvas></div><figcaption>Wide · behind the player, treble side · scroll to zoom</figcaption><button type="button" class="zreset" hidden>Reset zoom</button></figure>
+<figure class="zoomable"><div class="zv"><video id="v0" src="close.mp4" muted playsinline preload="metadata"></video><canvas id="c0" width="720" height="540"></canvas></div><figcaption>Close · bass end, over the left shoulder · scroll to zoom</figcaption><button type="button" class="zreset" hidden>Reset zoom</button></figure>
+<figure class="zoomable"><div class="zv"><video id="v1" src="wide.mp4" muted playsinline preload="metadata"></video><canvas id="c1" width="720" height="540"></canvas></div><figcaption>Wide · behind the player, treble side · scroll to zoom</figcaption><button type="button" class="zreset" hidden>Reset zoom</button></figure>
 <figure id="f3d"><canvas id="c3d" width="960" height="720" aria-label="3D view of the hands, arms and keyboard; drag to turn, scroll to zoom"></canvas><figcaption>3D · drag to turn, right-drag to move, scroll to zoom</figcaption>
 <div class="views" role="group" aria-label="3D viewpoint"><button type="button" data-view="player" aria-pressed="true">Player</button><button type="button" data-view="above" aria-pressed="false">Above</button><button type="button" data-view="side" aria-pressed="false">Treble end</button><button type="button" id="follow" aria-pressed="false" title="Keep the hands in the middle of the view">Follow hands</button></div>
 <span class="legend" id="leg3d">Loading 3D…</span></figure>
 <figure id="fsnd"><canvas id="csnd" width="960" height="720" aria-label="The sound by pitch: each column is a piano key; the next three seconds fall onto the keyboard in grey, the last three fall away below it in colour; click the strip at the bottom to jump"></canvas><figcaption>Sound by pitch · coming next above, just played below</figcaption></figure>
 </div>
 <div class="bar">
-<button id="play" type="button">Play</button>
+<button id="play" type="button" disabled>Play</button>
 <button id="back" type="button" aria-label="Previous frame">−1 frame</button>
 <button id="fwd" type="button" aria-label="Next frame">+1 frame</button>
 <input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position in the excerpt">
@@ -124,7 +124,7 @@ figure .zv{position:absolute;inset:0;transform-origin:0 0}
 <label for="trails"><input id="trails" type="checkbox" checked> 3D trails</label>
 <label for="prints"><input id="prints" type="checkbox" checked> Key prints</label>
 </div>
-<audio id="au" src="audio.wav" preload="auto"></audio>
+<audio id="au" src="audio.wav" preload="metadata"></audio>
 <div id="load">Loading keypoints…</div>
 <p class="note"><a href="#notes">How to read these views</a></p>
 </div>
@@ -825,6 +825,7 @@ function notesNote(m) {
 }
 
 // ---------- repeated figures ----------
+const CLIPS = {};      // the repeats' camera clips, fetched up front: file -> blob address
 const MO = { i: 0, al: 'on', lay: 'played', px: 1.7, op: 0.8, cm: 'over', tau: 0, V: { yaw: 0, pitch: 1.0, dist: 650, target: [600, 40, 40] }, clip: null, playing: false, sel: new Set() };
 const shown = i => { const P = st.meta.motifs[MO.i].places; return !MO.sel.size || !P || [...MO.sel].some(q => P[q].reps.includes(i)); };   // repeats picked by place; none picked = all
 const NMS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -985,7 +986,7 @@ function moSetup(m) {
   }
   moLegend(m);
   MO.snd = null;
-  if (cl && !moVid.src.endsWith(cl.file)) { moPause(); moWant = null; moVid.src = cl.file; moVid.load(); }
+  if (cl && moVid.dataset.f !== cl.file) { const go = MO.playing; moPause(); moWant = null; moVid.dataset.f = cl.file; moVid.src = CLIPS[cl.file] || cl.file; moVid.load(); if (go) moStart(); }
   moSeek(MO.tau);
 }
 function regionPolys(x0, x1) {   // the keys between x0 and x1 (mm), with their own stretch of case
@@ -1046,7 +1047,7 @@ function drawMo3d() {
 const moBuf = document.createElement('canvas');   // the last picture the clip showed: a video has none to give while it seeks
 let moBufFile = null, moWant = null;
 function moGrab() {
-  if (!MO.clip || moVid.readyState < 2 || moVid.seeking || !moVid.videoWidth || !moVid.src.endsWith(MO.clip.file)) return;
+  if (!MO.clip || moVid.readyState < 2 || moVid.seeking || !moVid.videoWidth || moVid.dataset.f !== MO.clip.file) return;
   if (moBuf.width !== moVid.videoWidth || moBuf.height !== moVid.videoHeight) { moBuf.width = moVid.videoWidth; moBuf.height = moVid.videoHeight; }
   moBuf.getContext('2d').drawImage(moVid, 0, 0); moBufFile = MO.clip.file;
 }
@@ -1170,15 +1171,22 @@ async function load() {
   st.buf = await loadB64('kp.b64.txt', (got, total) => { $('load').textContent = `Loading keypoints… ${(got / 1e6).toFixed(1)}${total ? ' of ' + (total / 1e6).toFixed(1) : ''} MB`; });
   $('load').textContent = 'Arrow keys step one frame; space plays and pauses.';
   if (v[0].paused) seekTo(cur());
-  autoMain();
-  if (m.rej) loadB64(m.rej.file).then(b => { REJ.a = new Uint8Array(b); seekTo(cur()); }).catch(() => {});
-  if (m.spec) loadB64(m.spec.file).then(b => { buildSpecImage(m, b); drawSnd(); drawMoSnd(); }).catch(() => {});
-  if (m.x3d) loadB64(m.x3d.file, (g, t) => { $('leg3d').textContent = `Loading 3D… ${(g / 1e6).toFixed(1)} MB`; }).then(b => {
-    const nj = m.x3d.nj || 51; V3.X = new Int16Array(b, 0, m.x3d.n * nj * 3); V3.sup = new Uint8Array(b, m.x3d.support_offset, m.x3d.n * nj);
-    $('leg3d').innerHTML = '<span class="hand-l">left</span> · <span class="hand-r">right</span> · played keys go down and leave a print'; draw3d(); motifView(m); autoMo();
-  }).catch(() => { $('leg3d').textContent = 'Could not load the 3D data.'; });
+  // The long videos and the sound share one connection with everything else, and once the browser has buffered enough of them they hold it: data asked
+  // for later then never arrives. So the data and the repeats' short clips come first, and only then are the long files allowed to load and play.
+  const quiet = p => p.catch(() => {});
+  await Promise.all([
+    m.rej && quiet(loadB64(m.rej.file).then(b => { REJ.a = new Uint8Array(b); if (v[0].paused) seekTo(cur()); })),
+    m.spec && quiet(loadB64(m.spec.file).then(b => { buildSpecImage(m, b); drawSnd(); drawMoSnd(); })),
+    ...(m.motifs || []).flatMap(f => Object.values(f.clips || {})).map(c => quiet(fetch(c.file, { signal: AbortSignal.timeout(20000) }).then(r => { if (!r.ok) throw r; return r.blob(); }).then(b => { CLIPS[c.file] = URL.createObjectURL(b); }))),
+    m.x3d && loadB64(m.x3d.file, (g, t) => { $('leg3d').textContent = `Loading 3D… ${(g / 1e6).toFixed(1)} MB`; }).then(b => {
+      const nj = m.x3d.nj || 51; V3.X = new Int16Array(b, 0, m.x3d.n * nj * 3); V3.sup = new Uint8Array(b, m.x3d.support_offset, m.x3d.n * nj);
+      $('leg3d').innerHTML = '<span class="hand-l">left</span> · <span class="hand-r">right</span> · played keys go down and leave a print'; draw3d();
+    }).catch(() => { $('leg3d').textContent = 'Could not load the 3D data.'; })]);
+  if (V3.X) motifView(m);
+  ready(); autoMain(); autoMo();
 }
-load().catch(e => { console.error(e); $('load').textContent = 'Could not load the keypoint data.'; });
+const ready = () => { $('play').disabled = false; [...v, au].forEach(x => { x.preload = 'auto'; }); };
+load().catch(e => { ready(); console.error(e); $('load').textContent = 'Could not load the keypoint data.'; });
 }
 </script>
 </body>

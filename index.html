@@ -124,7 +124,7 @@ figure .zv{position:absolute;inset:0;transform-origin:0 0}
 <label for="trails"><input id="trails" type="checkbox" checked> 3D trails</label>
 <label for="prints"><input id="prints" type="checkbox" checked> Key prints</label>
 </div>
-<audio id="au" src="audio.wav" preload="metadata"></audio>
+<audio id="au"></audio>
 <div id="load">Loading keypoints…</div>
 <p class="note"><a href="#notes">How to read these views</a></p>
 </div>
@@ -149,8 +149,8 @@ figure .zv{position:absolute;inset:0;transform-origin:0 0}
 <figure><canvas id="moCam1" width="480" height="360" aria-label="Wide camera, the repeats laid over each other"></canvas><figcaption>Wide camera · ring: finger pressing</figcaption></figure>
 </div>
 </div>
-<video id="moVid" muted playsinline preload="auto" loop></video>
-<div class="bar mo-tl"><button id="moPlay" type="button">Play</button><label for="moRate">Speed <select id="moRate"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25" selected>¼×</option><option value="0.1">1/10×</option></select></label><input id="moT" type="range" min="0" max="1" step="0.001" value="0" aria-label="Time from the alignment point"><output id="moTOut"></output></div>
+<video id="moVid" muted playsinline preload="auto" loop></video><audio id="moAu" loop></audio>
+<div class="bar mo-tl"><button id="moPlay" type="button">Play</button><label for="moRate">Speed <select id="moRate"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25" selected>¼×</option><option value="0.1">1/10×</option></select></label><label for="moSndOn"><input id="moSndOn" type="checkbox" checked> Sound</label><input id="moT" type="range" min="0" max="1" step="0.001" value="0" aria-label="Time from the alignment point"><output id="moTOut"></output></div>
 <div class="mo-snd"><h3>Sound, laid over <span class="note">each repeat's sound by pitch in its colour, octave shifts removed; where the repeats agree the colours add up to near white. Below: how loud each was.</span></h3><canvas id="moSnd" width="1200" height="300" aria-label="The sound of every repeat laid over the others, by pitch and time"></canvas></div>
 <div class="mo-grid">
 <div><h3>Notes <span class="note">semitones from the figure's first note, each repeat shifted back to the same pitch</span></h3><svg id="moRoll" role="img" aria-label="Notes of each repeat, lined up in time"></svg></div>
@@ -372,10 +372,10 @@ function follow() {
   });
 }
 setInterval(follow, 200);
-// Both cards start by themselves once their data is in, unless the viewer got there first or asked for less motion. Browsers may refuse
+// The session replay starts by itself once the data is in, unless the viewer got there first or asked for less motion. Browsers may refuse
 // sound before the first click or key on a page: then the videos start silent, the Sound box says so, and that first click turns it on.
-const AUTO = { main: true, mo: true }, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-for (const [id, k] of [['play', 'main'], ['back', 'main'], ['fwd', 'main'], ['seek', 'main'], ['moPlay', 'mo'], ['moT', 'mo']]) for (const ev of ['click', 'input']) $(id).addEventListener(ev, () => { AUTO[k] = false; }, true);
+const AUTO = { main: true }, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+for (const [id, k] of [['play', 'main'], ['back', 'main'], ['fwd', 'main'], ['seek', 'main']]) for (const ev of ['click', 'input']) $(id).addEventListener(ev, () => { AUTO[k] = false; }, true);
 function autoMain() {
   if (calm || !AUTO.main || !v[0].paused) return; AUTO.main = false;
   $('play').textContent = 'Pause'; v[1].currentTime = v[0].currentTime;
@@ -390,7 +390,9 @@ function autoMain() {
     document.addEventListener('click', wake); document.addEventListener('keydown', wake);
   });
 }
+const mainPause = () => { v.forEach(x => x.pause()); au.pause(); $('play').textContent = 'Play'; };
 $('play').addEventListener('click', () => {
+  if (v[0].paused) moPause();          // one card plays at a time
   if (v[0].paused) { v[1].currentTime = v[0].currentTime; v.forEach(x => x.play().catch(() => {})); if (sndOn()) { au.currentTime = v[0].currentTime; au.play().catch(() => {}); } $('play').textContent = 'Pause'; }
   else { v.forEach(x => x.pause()); au.pause(); $('play').textContent = 'Play'; seekTo(cur()); }
 });
@@ -484,20 +486,25 @@ function calibNote(m) {
     (t ? `A check: while a key is held, the fingertip playing it should sit on it. Over ${t.notes} notes, the typical height from the lowest notes to the highest is ${t.by_register.map(r => mm0(r.height_mm_pct_10_50_90[1])).join(', ')} mm from the key top, and 80% of all notes lie between ${mm0(t.height_mm_pct_10_50_90[0])} and ${mm0(t.height_mm_pct_10_50_90[2])} mm. (The finger is picked partly by its height, which flatters this a little.)` : '');
 }
 function steps(m) {
-  const S = [['done', 'Decode', 'Raw sensor frames debayered on the fly (RGGB), decoded at about 870 frames a second; nothing full-size written to disk'],
+  const S = [['done', 'Decode', 'Raw sensor frames turned into colour on the fly, about 870 a second; nothing full-size written to disk'],
     ['done', 'Frame rate', '123.214 fps from the timestamps, confirmed by the light flicker'],
-    ['done', 'Sync', '58-frame lag plus a sub-millisecond drift model; no dropped frames'],
+    ['done', 'Sync', 'The close camera runs 59 frames ahead, plus a slow drift of 5 ms over the hour; settled by the light flicker, the hands both cameras see, and the sound. No dropped frames'],
     ['done', 'Audio', 'Separate recorder aligned to the cameras from finger strikes and note onsets'],
-    ['done', 'Keyboard model', 'Standard 88-key layout, 23.6 mm white keys, from ruler photos'],
-    ['done', '2D keypoints', 'Whole-body and hand models run on every frame of this excerpt'],
-    [m.calib ? 'done' : 'next', 'Calibration', 'The keys, both ends of the keyboard, its front edge and the felt strip place each camera; hand points seen by both tie the two together'],
-    [m.x3d ? 'done' : 'later', '3D hands', 'One fit over all frames from both cameras: fixed bone lengths, smooth motion, views that disagree down-weighted'],
-    [m.x3d ? 'done' : 'later', '3D viewer', 'Hands, arms and the keyboard model in 3D, next to the videos and the sound'],
-    [m.blocks.some(b => b.model === 'sapiens2') ? 'done' : 'later', 'Sapiens2', "Meta's newer pose model on a crop around the arms: the steadiest fingertips of all, now part of the 3D fit"],
-    [m.notes ? 'done' : 'later', 'Notes', 'The sound transcribed to notes; each note given the hand and finger whose fingertip is on that key'],
-    [m.motifs ? 'done' : 'later', 'Figures', 'Repeated runs of notes found and their repeats lined up, in 3D and in both cameras'],
-    [(m.x3d && m.x3d.nj > 51) ? 'done' : 'later', 'Legs', 'Hips, knees, ankles and feet in the 3D fit, to see the free hand tap on the thigh'],
-    ['later', 'Whole hour', 'The same steps over all 62 minutes']];
+    ['done', 'Keyboard model', 'Standard 88-key layout, 23.5 mm white keys, from ruler photos'],
+    ['done', 'Camera drift', 'Each picture slides by 8–9 px over the hour; measured on the fixed parts of the room and taken out'],
+    ['done', 'Calibration', 'The keys, both ends of the keyboard, its front edge and the felt strip place each camera; hand points seen by both tie the two together'],
+    ['done', '2D keypoints', 'Two pose models, RTMW and Sapiens2, on every frame of this excerpt from both cameras'],
+    ['done', '3D body and hands', 'One fit over all frames: fixed bone lengths, smooth motion, views that disagree count for less. Legs included, the left one checked against hand labels'],
+    ['done', 'Face blur', 'One fixed circle per camera; every frame of both videos checked against every face point found'],
+    ['done', 'Notes', 'The sound transcribed to notes; a note is kept if a fingertip is on its key'],
+    ['done', 'Pressing finger', 'Named from the first 160 ms of each note. Repeats by the same hand agree on 88% of fingers, so some are still wrong'],
+    ['done', 'Figures', 'Repeated runs of notes found, lined up in 3D, in both cameras and in sound, and compared as movements: same keys, another octave, the other hand'],
+    ['done', 'Whole-hour sound', 'All 62 minutes transcribed. Several passages return, mostly within blocks of a few minutes'],
+    ['next', 'Second test', 'Minutes 47–49 through the same steps, to see whether everything tuned here holds late in the hour'],
+    ['later', 'Finger labels', 'About a hundred notes labelled by eye, to score the pressing finger and correct it'],
+    ['later', 'Tap labels', 'Short clips of the free hand on the thigh, labelled tap or no tap'],
+    ['later', 'Whole-hour tracking', 'Keypoints, 3D fit and face blur over all 62 minutes'],
+    ['later', 'The questions', 'Do repeats grow more alike with practice, and does it carry over to other octaves and the other hand? Does the tapping keep the beat or echo the playing hand?']];
   $('steps').innerHTML = S.map(([c, a, b]) => `<li><i class="${c}">${c === 'done' ? 'Done' : c === 'next' ? 'Running now' : 'Next'}</i><span><b>${a}.</b> ${b}</span></li>`).join('');
 }
 
@@ -888,7 +895,7 @@ function whoView(m) {
   const nm = p => { const v = NT.rows[f.reps[p.reps[0]].i0][0]; return `from ${NMS[v % 12]}${Math.floor(v / 12) - 1}, ${HAND[p.hand]} hand`; };
   el.innerHTML = `<span>Show</span><button type="button" data-w="-1" aria-pressed="${!MO.sel.size}">all ${f.reps.length}</button>` + ord.map(i => `<button type="button" data-w="${i}" aria-pressed="${MO.sel.has(i)}" title="${P[i].reps.length > 1 ? 'Same keys, same hand: the same movement again' : 'Played here once'}">${nm(P[i])} <span>${P[i].reps.map(r => `<b style="color:${col[r]}">${RDASH(r) ? '▨' : '■'}</b>`).join('')}</span>${P[i].reps.length > 1 ? ' ×' + P[i].reps.length : ''}</button>`).join('');
   el.querySelectorAll('button').forEach(b => b.onclick = () => { const w = +b.dataset.w; if (w < 0) MO.sel.clear(); else MO.sel.has(w) ? MO.sel.delete(w) : MO.sel.add(w); if (MO.sel.size === P.length) MO.sel.clear();
-    if (MO.lay === 'cols' || MO.lay === 'rows') moLayout(m, true); motifDraw(m); moLegend(m); whoView(m); moShow(); const n = el.querySelector(`[data-w="${w}"]`); if (n) n.focus(); });
+    if (MO.lay === 'cols' || MO.lay === 'rows') moLayout(m, true); motifDraw(m); moLegend(m); whoView(m); moShow(); if (MO.playing) moHear(); const n = el.querySelector(`[data-w="${w}"]`); if (n) n.focus(); });
 }
 function alikeView(m) {
   const f = m.motifs[MO.i], P = f.pairs, S = m.motif_alike; $('moAlikeBox').hidden = !P; if (!P) return;
@@ -1169,7 +1176,36 @@ function moSeek(tau) {
   }
   moShow();
 }
-function moPause() { MO.playing = false; moVid.pause(); $('moPlay').textContent = 'Play'; }
+function moPause() { MO.playing = false; moVid.pause(); moAu.pause(); $('moPlay').textContent = 'Play'; }
+// The sound of the repeats shown, added together and lined up as the pictures are: mixed into one short clip that loops with the video. The browser
+// plays it slower at the same pitch, as in the session replay.
+const moAu = $('moAu'), PCM = { a: null, sr: 0 };
+function wavIn(b) {   // 16-bit mono wav, as web_build.py expects it
+  const d = new DataView(b); let o = 12; while (o + 8 < b.byteLength) { const id = String.fromCharCode(...new Uint8Array(b, o, 4)), n = d.getUint32(o + 4, true); if (id === 'fmt ') { if (d.getUint16(o + 10, true) !== 1 || d.getUint16(o + 22, true) !== 16) return; PCM.sr = d.getUint32(o + 12, true); } if (id === 'data') { PCM.a = new Int16Array(b.slice(o + 8, o + 8 + (n & ~1))); return; } o += 8 + n + (n & 1); }
+}
+function wavOut(x, sr) {
+  const b = new ArrayBuffer(44 + 2 * x.length), d = new DataView(b), tx = (o, t) => [...t].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  tx(0, 'RIFF'); d.setUint32(4, 36 + 2 * x.length, true); tx(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, sr, true); d.setUint32(28, 2 * sr, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); tx(36, 'data'); d.setUint32(40, 2 * x.length, true);
+  new Int16Array(b, 44).set(x); return new Blob([b], { type: 'audio/wav' });
+}
+function moMix() {   // makes the clip for the present choice, once
+  const f = st.meta.motifs[MO.i], ids = f.reps.map((r, i) => i).filter(shown), key = [MO.i, MO.al, ...ids].join(); if (!PCM.a || MO.mixed === key) return; MO.mixed = key;
+  const F = st.meta.fps, sr = PCM.sr, N = Math.round((MO.clip ? MO.clip.n / F : MO.t1 - MO.t0) * sr), x = new Float32Array(N), E = Math.round(0.008 * sr);
+  for (const i of ids) { const s = Math.round((f.reps[i][MO.al] / F + MO.t0) * sr); for (let q = Math.max(0, -s); q < N && s + q < PCM.a.length; q++) x[q] += PCM.a[s + q]; }
+  let pk = 1; for (const q of x) pk = Math.max(pk, Math.abs(q)); const g = Math.min(1 / Math.sqrt(ids.length), 32000 / pk);
+  for (let q = 0; q < N; q++) x[q] *= g * Math.min(1, q / E, (N - 1 - q) / E);
+  if (MO.url) URL.revokeObjectURL(MO.url); moAu.src = MO.url = URL.createObjectURL(wavOut(Int16Array.from(x), sr));
+}
+function moHear() {   // sound on for what is playing, from where the picture is
+  if (!MO.playing || !$('moSndOn').checked) { moAu.pause(); return; }
+  moMix(); if (!moAu.src) return; moAu.playbackRate = +$('moRate').value; moAu.currentTime = MO.clip ? moVid.currentTime : MO.tau - MO.t0; moAu.play().catch(() => {});
+}
+setInterval(() => {   // the picture follows the sound with small speed changes
+  if (!MO.playing || !MO.clip) return; const s = +$('moRate').value; if (moAu.paused || moVid.seeking || !(moAu.duration > 0)) { if (moAu.paused && moVid.playbackRate !== s) moVid.playbackRate = s; return; }
+  let d = moVid.currentTime - moAu.currentTime; const T = moAu.duration; d -= T * Math.round(d / T);
+  if (Math.abs(d) > 0.15) { moAu.currentTime = moVid.currentTime; moVid.playbackRate = s; } else moVid.playbackRate = Math.min(1.1 * s, Math.max(0.9 * s, s - 1.5 * s * d));
+}, 200);
+$('moSndOn').addEventListener('change', moHear);
 function moLoop() {
   if (!MO.playing) return;
   if (MO.clip) MO.tau = MO.t0 + moVid.currentTime;
@@ -1179,13 +1215,12 @@ function moLoop() {
   requestAnimationFrame(moLoop);
 }
 const moStart = () => {
-  MO.playing = true; $('moPlay').textContent = 'Pause';
+  mainPause(); MO.playing = true; $('moPlay').textContent = 'Pause';
   if (MO.clip) { moVid.playbackRate = +$('moRate').value; moVid.play().catch(() => {}); }
-  requestAnimationFrame(moLoop);
+  moHear(); requestAnimationFrame(moLoop);
 };
 $('moPlay').addEventListener('click', () => MO.playing ? moPause() : moStart());
-function autoMo() { if (calm || !AUTO.mo || MO.playing || $('motifBand').hidden) return; AUTO.mo = false; moStart(); }
-$('moRate').addEventListener('change', e => { moVid.playbackRate = +e.target.value; });
+$('moRate').addEventListener('change', e => { moVid.playbackRate = moAu.playbackRate = +e.target.value; });
 $('moT').addEventListener('input', e => { moPause(); moSeek(+e.target.value); });
 moVid.addEventListener('seeked', () => { if (!MO.playing) drawMoCams(); if (moWant !== null) { moVid.currentTime = moWant; moWant = null; } });
 moVid.addEventListener('loadeddata', () => { if (st.meta) moSeek(MO.tau); });
@@ -1220,6 +1255,7 @@ async function load() {
   // for later then never arrives. So the data and the repeats' short clips come first, and only then are the long files allowed to load and play.
   const quiet = p => p.catch(() => {});
   await Promise.all([
+    fetch('audio.wav', { signal: AbortSignal.timeout(60000) }).then(r => { if (!r.ok) throw r; return r.arrayBuffer(); }).then(b => { wavIn(b); au.src = URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); }).catch(() => { au.src = 'audio.wav'; }),
     m.rej && quiet(loadB64(m.rej.file).then(b => { REJ.a = new Uint8Array(b); if (v[0].paused) seekTo(cur()); })),
     m.spec && quiet(loadB64(m.spec.file).then(b => { buildSpecImage(m, b); drawSnd(); drawMoSnd(); })),
     ...(m.motifs || []).flatMap(f => Object.values(f.clips || {})).map(c => quiet(fetch(c.file, { signal: AbortSignal.timeout(20000) }).then(r => { if (!r.ok) throw r; return r.blob(); }).then(b => { CLIPS[c.file] = URL.createObjectURL(b); }))),
@@ -1228,7 +1264,7 @@ async function load() {
       $('leg3d').innerHTML = '<span class="hand-l">left</span> · <span class="hand-r">right</span> · white ring: finger pressing a key'; draw3d();
     }).catch(() => { $('leg3d').textContent = 'Could not load the 3D data.'; })]);
   if (V3.X) motifView(m);
-  ready(); autoMain(); autoMo();
+  ready(); autoMain();
 }
 const ready = () => { $('play').disabled = false; [...v, au].forEach(x => { x.preload = 'auto'; }); };
 load().catch(e => { ready(); console.error(e); $('load').textContent = 'Could not load the keypoint data.'; });

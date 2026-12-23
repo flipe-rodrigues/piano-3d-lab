@@ -565,7 +565,8 @@ function drawKeys(g, pr, lit, polys = V3.polys, dim = 0) {   // dim: darkens the
   for (const { q, p } of items) {
     g.beginPath(); q.forEach((v, i) => i ? g.lineTo(v[0], v[1]) : g.moveTo(v[0], v[1])); g.closePath();
     const on = lit[keyOf(p)]; g.fillStyle = p.fill; g.fill();
-    if (dim && !on && p.k[0] === 'w') { g.globalAlpha = dim; g.fillStyle = '#0f0e0d'; g.fill(); g.globalAlpha = 1; }
+    if (dim && p.k[0] === 'w') {   // pressed ones too: their colour then fades back to the resting shade, not to bright ivory
+      g.globalAlpha = dim; g.fillStyle = '#0f0e0d'; g.fill(); g.globalAlpha = 1; }
     if (on) { g.globalAlpha = (/^[wb]\d/.test(p.k) ? (on.solid ? 1 : 0.85) : 0.5) * Math.min(1, 1.6 * on.d); g.fillStyle = on.col; g.fill(); g.globalAlpha = 1; }
     g.strokeStyle = p.stroke || (p.k[0] === 'w' ? '#6d665c' : '#000'); g.lineWidth = 0.6; g.stroke();
   }
